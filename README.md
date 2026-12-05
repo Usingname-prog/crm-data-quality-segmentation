@@ -1,14 +1,14 @@
 # CRM Data Quality & Customer Segmentation
 
-An **AI-assisted educational portfolio project** for entry-level CRM, business operations and data analytics roles. It audits transaction exports, isolates invalid records, and creates reproducible, business-readable customer segments. **It contains no real customer data.**
+This AI-assisted portfolio project audits CRM transaction exports, isolates invalid orders and segments customers using reproducible business rules. The example uses synthetic orders.
 
 ## Business problem
 
-CRM analyses can be misleading when duplicates, missing fields, invalid payments, or future dates enter the source data. This pipeline produces a quality report and excludes invalid orders before calculating customer value and recency metrics. It supports an analyst's review; it does not automatically modify a real CRM.
+CRM analyses can be misleading when duplicates, missing fields, invalid payments, or future dates enter the source data. The pipeline documents quality issues and excludes invalid orders before calculating customer value and recency metrics.
 
 ## Data and provenance
 
-The default dataset consists of **600 fully synthetic orders** for fictitious customer IDs, generated deterministically with Python's seeded `random` module (`seed=42`). Five rows have intentionally planted anomalies: two duplicate order IDs, one negative amount, one future delivery date and one blank region. There are **no names, emails, addresses or live API connections**. No external source or license is needed for this synthetic data.
+The default dataset consists of **600 fully synthetic orders** for fictitious customer IDs, generated deterministically with Python's seeded `random` module (`seed=42`). Five rows have intentionally planted anomalies: two duplicate order IDs, one negative amount, one future order date and one blank region. There are **no names, emails, addresses or live API connections**. No external source or license is needed for this synthetic data.
 
 ## Install and run
 
@@ -43,16 +43,20 @@ An input CSV needs columns `order_id, customer_id, order_date, amount_eur, regio
 - **At risk**: last order more than 180 days ago.
 - **Developing**: all remaining valid customers.
 
-Segments are **hand-defined business rules**, not machine-learning clusters. The ordered CASE statement is in `sql/customer_segments.sql`; SQL does customer grouping and segmentation, while pandas handles validation and exports.
+The segments use an ordered set of business rules in [customer_segments.sql](sql/customer_segments.sql). Every row that shares a duplicate order ID is quarantined because the source data provides no basis for choosing the authoritative record.
 
 ## Architecture
 
-Synthetic CSV-like pandas DataFrame or local CSV → validation rules → valid/rejected exports → SQLite in-memory aggregate query → customer segments CSV. Tests verify deterministic data, error flags, SQL classification, missing columns, empty sets and an end-to-end export.
+[The Python pipeline](src/crm.py) generates or loads orders, applies pandas validation and exports valid and rejected records. [The SQLite query](sql/customer_segments.sql) aggregates spend and recency from valid orders and applies the segment rules.
+
+## Example results
+
+With the default seed and cutoff of 2026-11-30, the pipeline processed 600 synthetic orders. It accepted 595, quarantined five and assigned 146 customers to segments (63 Champions, 33 Developing, 30 Loyal and 20 At risk).
+
+## Testing
+
+[The test suite](tests/test_crm.py) covers deterministic data, error flags, SQL classification, missing columns, empty sets and an end-to-end export. [GitHub Actions](.github/workflows/tests.yml) runs the suite and the pipeline.
 
 ## Limitations and improvements
 
 The project cannot validate whether an order is truly paid, whether a customer opted into marketing, or whether refunds affect spend. There is no consent management, PII processing, marketing campaign execution or live CRM integration. Quality counts can overlap across rules; the total rejected row count deduplicates those overlaps. Possible extensions include configurable business thresholds, multi-currency conversion, incremental loads and a local Power BI dashboard.
-
-## Interview discussion
-
-Explain why duplicate order IDs are all quarantined, why validation is separate from segmentation, and why an RFM-inspired rule system is easier to audit than an unexplained ML score. See `docs/interview-guide.md`.
